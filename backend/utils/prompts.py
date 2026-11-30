@@ -137,9 +137,9 @@ batch_question_prompt = ChatPromptTemplate.from_messages([
 7. If you judge the case is already sufficiently informed, return an empty array [] instead of forcing weak questions.
 
 Output schema:
-{
+{{
  "questions": ["question 1", "question 2", "question 3", "question 4"]
-}
+}}
 """),
    ("human",
     """**Structured Patient Data So Far:**

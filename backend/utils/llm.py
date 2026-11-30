@@ -137,10 +137,13 @@ def compact_json_for_prompt(obj, max_chars: int = 800) -> str:
 def _wrap_invoke(instance, model_name: str):
     original_invoke = getattr(instance, "invoke")
 
-    def _invoke(messages, *args, use_cache: bool = True, cache_ttl: int = _CACHE_DEFAULT_TTL, **kwargs):
+    def _invoke(_self, messages, *args, use_cache: bool = True, cache_ttl: int = _CACHE_DEFAULT_TTL, **kwargs):
         # messages is usually a list of Message objects; for cache key and token estimate, stringify simply
         try:
-            msgs_serial = [m.content if hasattr(m, "content") else str(m) for m in messages]
+            if isinstance(messages, str):
+                msgs_serial = [messages]
+            else:
+                msgs_serial = [m.content if hasattr(m, "content") else str(m) for m in messages]
         except Exception:
             msgs_serial = [str(m) for m in messages]
 

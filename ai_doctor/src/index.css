@@ -1,2 +1,142 @@
 @import "tailwindcss";
-@tailwind utilities;
+
+/* ClinicaFlow design tokens — warm paper, deep teal, terracotta */
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+
+  --color-paper: #fbf7f0;
+  --color-card: #fffdf9;
+  --color-ink: #1e2b2b;
+  --color-ink-soft: #5b6b68;
+  --color-ink-faint: #8a9794;
+  --color-line: #e7decf;
+  --color-line-soft: #f0e9dc;
+
+  --color-moss: #0f5757;
+  --color-moss-dark: #0a4141;
+  --color-moss-mid: #2f7f78;
+  --color-moss-soft: #e3eeea;
+
+  --color-clay: #c65d3b;
+  --color-clay-dark: #a64a2c;
+  --color-clay-soft: #f8e6de;
+
+  --color-sun: #d99a2b;
+  --color-sun-soft: #fbf0d6;
+  --color-leaf: #4a8b5c;
+  --color-leaf-soft: #e2f0e5;
+
+  --shadow-soft: 0 1px 2px rgb(30 43 43 / 0.04), 0 8px 24px -12px rgb(30 43 43 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(30 43 43 / 0.05), 0 18px 40px -16px rgb(30 43 43 / 0.22);
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade: fade 0.4s ease both;
+  --animate-breathe: breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.18); opacity: 0.45; }
+}
+
+html {
+  background: var(--color-paper);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgb(15 87 87 / 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgb(198 93 59 / 0.06), transparent 60%),
+    var(--color-paper);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+
+::selection {
+  background: var(--color-moss);
+  color: var(--color-paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-moss-mid);
+  outline-offset: 2px;
+}
+
+/* Shared form + button primitives */
+@layer components {
+  .cf-input {
+    @apply w-full rounded-xl border border-line bg-card px-4 py-3 text-[15px] text-ink placeholder:text-ink-faint transition;
+    @apply focus:border-moss-mid focus:outline-none focus:ring-4 focus:ring-moss/10;
+  }
+  .cf-label {
+    @apply mb-1.5 block text-[13px] font-semibold tracking-wide text-ink-soft;
+  }
+  .cf-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply bg-moss text-paper shadow-soft hover:bg-moss-dark active:scale-[0.98];
+  }
+  .cf-btn-accent {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-8 py-3 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply bg-clay text-paper shadow-soft hover:bg-clay-dark active:scale-[0.98];
+  }
+  .cf-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+    @apply border border-line bg-card text-ink hover:border-moss-mid hover:text-moss;
+  }
+  .cf-card {
+    @apply rounded-3xl border border-line bg-card shadow-soft;
+  }
+  .cf-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-sm font-medium text-ink-soft transition;
+    @apply hover:border-moss-mid hover:bg-moss-soft hover:text-moss;
+  }
+}
+
+/* Markdown rendered from the AI (no typography plugin installed) */
+.cf-prose { font-size: 15px; line-height: 1.7; color: var(--color-ink); overflow-wrap: anywhere; }
+.cf-prose > :first-child { margin-top: 0; }
+.cf-prose > :last-child { margin-bottom: 0; }
+.cf-prose h1, .cf-prose h2, .cf-prose h3, .cf-prose h4 { font-family: var(--font-display); font-weight: 500; line-height: 1.25; margin: 1.4em 0 0.5em; }
+.cf-prose h1 { font-size: 1.6rem; }
+.cf-prose h2 { font-size: 1.35rem; }
+.cf-prose h3, .cf-prose h4 { font-size: 1.15rem; }
+.cf-prose p { margin: 0.7em 0; }
+.cf-prose ul, .cf-prose ol { margin: 0.7em 0; padding-left: 1.4em; }
+.cf-prose ul { list-style: disc; }
+.cf-prose ol { list-style: decimal; }
+.cf-prose li { margin: 0.3em 0; }
+.cf-prose li::marker { color: var(--color-moss-mid); }
+.cf-prose strong { font-weight: 600; }
+.cf-prose hr { border: 0; border-top: 1px solid var(--color-line); margin: 1.4em 0; }
+.cf-prose table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 1em 0; }
+.cf-prose th, .cf-prose td { border-bottom: 1px solid var(--color-line); padding: 0.5em 0.6em; text-align: left; }
+.cf-prose th { color: var(--color-ink-soft); font-weight: 600; }
+.cf-prose code { background: var(--color-moss-soft); border-radius: 6px; padding: 0.1em 0.4em; font-size: 0.9em; }
+.cf-prose blockquote { border-left: 3px solid var(--color-clay); padding-left: 1em; color: var(--color-ink-soft); margin: 1em 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

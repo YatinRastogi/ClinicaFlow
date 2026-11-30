@@ -58,6 +58,7 @@ class ChatResponse(BaseModel):
     # Optional diagnostics (helpful for frontend progress display)
     interview_turn: Optional[int] = None
     confidence_score: Optional[float] = None
+    known_facts: Optional[Dict[str, Any]] = None
 
 # ---------------------------------------------------------------------------
 # Auth & DB setup
@@ -350,6 +351,7 @@ async def chat(
             is_complete=is_complete,
             interview_turn=interview_state_final.get("turn_count"),
             confidence_score=interview_state_final.get("confidence_score"),
+            known_facts=interview_state_final.get("known_facts") or {},
         )
 
     except json.JSONDecodeError:
@@ -535,22 +537,12 @@ def generate_fast_summary(appointment_id: int, db: Session = Depends(get_db)):
         
     patient = db.query(PatientProfile).filter(PatientProfile.id == appt.patient_id).first()
     
-    # Get latest report
-    latest_report = db.query(MedicalReport).filter(MedicalReport.patient_id == patient.id).order_by(MedicalReport.created_at.desc()).first()
-    report_context = ""
-    if latest_report:
-        try:
-            r_data = json.loads(latest_report.report_data)
-            analysis = r_data.get("final_analysis", {}).get("analysis", {})
-            report_context = f"\nLatest Report Data: {json.dumps(analysis)}"
-        except:
-            pass
-
-    # Mock LLM fast summary for now, as integrating full Langchain here might be heavy
     from utils.llm import triage_llm
     from langchain_core.messages import HumanMessage
-    
-    prompt = f"Provide a fast 4-bullet point clinical brief for patient {patient.name}, age {patient.age}, blood group {patient.blood_group}, with conditions: {patient.pre_existing_conditions}. {report_context} Make it very concise."
+
+    # Compact context (latest 3 reports) keeps the request well under the token-per-minute limit
+    context = build_patient_context(db, patient, max_reports=3)
+    prompt = f"Provide a fast 4-bullet point clinical brief for the doctor, based only on this patient context. Make it very concise.\n\n{context}"
     
     try:
         response = triage_llm.invoke([HumanMessage(content=prompt)])
@@ -562,46 +554,107 @@ def generate_fast_summary(appointment_id: int, db: Session = Depends(get_db)):
         
     return {"appointment_id": appointment_id, "summary": summary}
 
+# Token budget for LLM context built from a patient's history. The Groq free tier
+# allows ~8k tokens/minute, and a patient can have many reports, so we compact each
+# report to its key facts and cap both the report count and the total size.
+MAX_CONTEXT_REPORTS = 5
+MAX_CONTEXT_PRESCRIPTIONS = 25
+MAX_CONTEXT_CHARS = 9000  # ~2.2k tokens
+
+
+def _clip(text, limit: int) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _compact_report(report) -> str | None:
+    """Reduces a stored MedicalReport to a short, fact-dense line (no long reasoning text)."""
+    try:
+        data = json.loads(report.report_data)
+    except (TypeError, ValueError):
+        return None
+    analysis = (data.get("final_analysis") or {}).get("analysis") or {}
+    dx = analysis.get("probable_diagnosis") or {}
+    parts = [
+        f"{report.created_at.date().isoformat()}: {_clip(dx.get('condition'), 140) or 'diagnosis n/a'}"
+        f" (confidence {dx.get('confidence', 'n/a')}%, urgency {dx.get('urgency', 'n/a')})"
+    ]
+    symptoms = (data.get("raw_input") or {}).get("patient_data", {}).get("symptoms")
+    if symptoms and symptoms != "No symptoms reported":
+        parts.append(f"reported symptoms: {_clip(symptoms, 120)}")
+    meds = analysis.get("suggested_medications") or []
+    if meds:
+        parts.append("AI-suggested medicines: " + "; ".join(_clip(m, 90) for m in meds[:4]))
+    tests = analysis.get("recommended_tests") or []
+    if tests:
+        parts.append("tests advised: " + "; ".join(_clip(t, 60) for t in tests[:4]))
+    return " | ".join(parts)
+
+
+def build_patient_context(db: Session, patient, max_reports: int = MAX_CONTEXT_REPORTS) -> str:
+    """Builds a compact, size-capped text summary of a patient's profile, reports and prescriptions."""
+    reports = (
+        db.query(MedicalReport)
+        .filter(MedicalReport.patient_id == patient.id)
+        .order_by(MedicalReport.created_at.desc())
+        .limit(max_reports)
+        .all()
+    )
+    report_lines = [line for line in (_compact_report(r) for r in reports) if line]
+
+    prescriptions = (
+        db.query(Prescription)
+        .filter(Prescription.patient_id == patient.id)
+        .order_by(Prescription.date_given.desc())
+        .limit(MAX_CONTEXT_PRESCRIPTIONS)
+        .all()
+    )
+    rx_lines = [f"{p.date_given.date().isoformat()}: {p.medicine_name}, {p.frequency}" for p in prescriptions]
+
+    context = (
+        f"Patient {patient.name}, age {patient.age}, blood group {patient.blood_group}.\n"
+        f"Pre-existing conditions: {_clip(patient.pre_existing_conditions, 300) or 'none recorded'}.\n"
+        f"Family history: {_clip(patient.family_history, 300) or 'none recorded'}.\n"
+        f"Medicines prescribed by doctors (newest first):\n"
+        + ("\n".join(rx_lines) if rx_lines else "None.")
+        + f"\nPast AI intake reports (newest first, most recent {max_reports} only):\n"
+        + ("\n".join(report_lines) if report_lines else "None.")
+    )
+    return context if len(context) <= MAX_CONTEXT_CHARS else context[:MAX_CONTEXT_CHARS] + "\n[context truncated]"
+
+
+def _friendly_llm_error(e: Exception) -> str:
+    msg = str(e)
+    if "413" in msg or "rate_limit" in msg or "tokens per minute" in msg:
+        return "The AI service is busy (rate limit reached). Please wait a minute and try again."
+    return "I couldn't get an answer right now. Please try again."
+
+
 @app.post("/api/rag_qa")
 def rag_qa(request: RagQaRequest, db: Session = Depends(get_db)):
-    """Provides a RAG (Retrieval-Augmented Generation) endpoint for doctors to ask questions about a patient's medical history and past reports/prescriptions."""
+    """Lets a doctor ask questions about a patient's history, using a compact summary of their reports and prescriptions as context."""
     patient = db.query(PatientProfile).filter(PatientProfile.id == request.patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
-        
-    reports = db.query(MedicalReport).filter(MedicalReport.patient_id == patient.id).all()
-    reports_context = []
-    for r in reports:
-        try:
-            r_data = json.loads(r.report_data)
-            # Extract basic info from report
-            analysis = r_data.get("final_analysis", {}).get("analysis", {})
-            reports_context.append(f"Date: {r.created_at.isoformat()} - Report: {json.dumps(analysis)}")
-        except:
-            pass
-            
-    reports_str = "\n".join(reports_context) if reports_context else "No past reports available."
-    
-    prescriptions = db.query(Prescription).filter(Prescription.patient_id == patient.id).all()
-    prescriptions_context = []
-    for p in prescriptions:
-        prescriptions_context.append(f"Date: {p.date_given.isoformat()} - Medicine: {p.medicine_name}, Frequency: {p.frequency}")
-    
-    prescriptions_str = "\n".join(prescriptions_context) if prescriptions_context else "No previous medicines prescribed."
-        
+
     from utils.llm import llm
     from langchain_core.messages import HumanMessage
-    
-    # In a real scenario, this would query ChromaDB. For this iteration, we use the LLM directly with context.
-    context = f"Patient {patient.name}, Age {patient.age}, Conditions: {patient.pre_existing_conditions}.\nPast Reports:\n{reports_str}\nPrevious Medicines:\n{prescriptions_str}"
-    prompt = f"Context: {context}\nDoctor's Query: {request.query}\nAnswer the query concisely based on the context."
-    
+
+    context = build_patient_context(db, patient)
+    prompt = (
+        f"You are assisting a doctor. Use only the patient context below. 'Medicines prescribed by doctors' are what the patient "
+        f"was actually given; 'AI-suggested medicines' are only suggestions from an automated intake, not confirmed use. "
+        f"If the context doesn't contain the answer, say so.\n\n"
+        f"Context:\n{context}\n\nDoctor's question: {request.query}\nAnswer concisely."
+    )
+
     try:
         response = llm.invoke([HumanMessage(content=prompt)])
         answer = response.content
     except Exception as e:
-        answer = f"I am unable to answer this right now. Error: {e}"
-        
+        print(f"RAG QA LLM error: {e}")
+        answer = _friendly_llm_error(e)
+
     return {"query": request.query, "answer": answer}
 
 # ---------------------------------------------------------------------------
@@ -636,3 +689,7 @@ def get_patient_prescriptions(patient_id: int, db: Session = Depends(get_db)):
             } for p in prescriptions
         ]
     }
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="127.0.0.1", port=8000)

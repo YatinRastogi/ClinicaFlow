@@ -23,7 +23,7 @@ import fitz  # PyMuPDF
 from dotenv import load_dotenv
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
-from utils.rag import retrieve_medical_context
+from utils.rag import retrieve_medical_context_with_sources
 from utils.interview_memory import (
     MAX_TURNS,
     build_memory_context_block,
@@ -74,6 +74,7 @@ class PatientState(TypedDict, total=False):
     analysis_history: List[Dict[str, Any]]
     report_json_path: str
     retrieved_context: str
+    retrieved_sources: List[Dict[str, Any]]
     red_flags: List[str]
     patient_profile: Dict[str, Any]
 
@@ -142,9 +143,9 @@ def retrieve_context_node(state: PatientState) -> Dict[str, Any]:
     print(f"--- SEARCH: Enhanced RAG Query: {enhanced_query} ---")
 
     # 4. Retrieve targeted docs using the enhanced query
-    context = retrieve_medical_context(enhanced_query, specialty)
+    context, sources = retrieve_medical_context_with_sources(enhanced_query, specialty)
 
-    return {"retrieved_context": context}
+    return {"retrieved_context": context, "retrieved_sources": sources}
 
 # ---------------------------------------------------------------------------
 # Helper: clean JSON from LLM output
@@ -620,8 +621,11 @@ def generate_report_node(state: PatientState) -> Dict[str, str]:
     base_path = f"generated_reports/summary_{report_id}.pdf"
     json_file_path = f"generated_reports/summary_{report_id}.json"
 
+    # Guideline sources are stored for the UI's citations but kept out of `report_data`,
+    # which is what gets sent to the LLM below (it doesn't need the snippets).
+    stored_data = {**report_data, "guideline_sources": state.get("retrieved_sources", [])}
     with open(json_file_path, "w", encoding="utf-8") as f:
-        json.dump(report_data, f, ensure_ascii=False, indent=4)
+        json.dump(stored_data, f, ensure_ascii=False, indent=4)
     print(f"--- 💾 Report data saved to {json_file_path} ---")
 
     final_json_data = json.dumps(report_data, indent=2)

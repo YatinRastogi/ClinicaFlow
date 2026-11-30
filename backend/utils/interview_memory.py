@@ -11,16 +11,18 @@ with minimal disruption.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
 # ---------------------------------------------------------------------------
-# Embedding model (loaded once at module import)
+# Embedding model (loaded once on first use)
 # ---------------------------------------------------------------------------
-# _EMBED_MODEL = SentenceTransformer("all-MiniLM-L6-v2")
-_EMBED_MODEL = SentenceTransformer("BAAI/bge-small-en-v1.5")
+@lru_cache(maxsize=1)
+def _get_embed_model() -> SentenceTransformer:
+    return SentenceTransformer("BAAI/bge-small-en-v1.5")
 
 # Simple in-memory embedding cache to avoid recomputing embeddings for identical texts
 _embed_cache = {}
@@ -73,7 +75,7 @@ def embed_text(text: str) -> List[float]:
     """
     if text in _embed_cache:
         return _embed_cache[text]
-    vec = _EMBED_MODEL.encode(text, normalize_embeddings=True)
+    vec = _get_embed_model().encode(text, normalize_embeddings=True)
     arr = vec.tolist()
     _embed_cache[text] = arr
     return arr

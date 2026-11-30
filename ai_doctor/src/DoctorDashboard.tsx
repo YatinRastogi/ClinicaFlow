@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { User, Activity, FileText, MessageSquare, Zap, Loader2, Send, CheckCircle, Pill, Plus } from 'lucide-react';
+import { ArrowLeft, Activity, FileText, MessageSquare, Zap, Loader2, ArrowUp, CheckCircle2, Pill, Plus, Sparkles, Droplet, Clock, ExternalLink } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 
 const QUESTION_POOL = [
@@ -121,9 +121,9 @@ export const DoctorDashboard = ({ appointment, doctorId, onBack }: { appointment
   /**
    * Sends a custom query to the RAG-enabled AI assistant and displays the response.
    */
-  const handleAskQuestion = async () => {
-    if (!query.trim()) return;
-    const currentQuery = query;
+  const handleAskQuestion = async (override?: string) => {
+    const currentQuery = (override ?? query).trim();
+    if (!currentQuery) return;
     setChatMessages(prev => [...prev, { sender: 'doctor', text: currentQuery }]);
     setQuery('');
     setIsAsking(true);
@@ -144,281 +144,287 @@ export const DoctorDashboard = ({ appointment, doctorId, onBack }: { appointment
     }
   };
 
+
   const patient = appointment.patient;
+  const latest = pastReports[0];
+  const lead = latest?.data?.final_analysis?.analysis?.probable_diagnosis;
+  const leadUrgency = (lead?.urgency || '').toLowerCase();
+  const urgencyTone: Record<string, string> = {
+    high: 'bg-clay text-paper',
+    medium: 'bg-sun-soft text-[#8a5e0c]',
+    low: 'bg-leaf-soft text-leaf',
+  };
+
+  const tabs = [
+    { id: 'summary', label: 'AI brief', icon: Sparkles },
+    { id: 'report', label: 'Intake report', icon: FileText },
+    { id: 'past_reports', label: 'History', icon: Clock },
+    { id: 'prescriptions', label: 'Prescriptions', icon: Pill },
+  ];
 
   return (
-    <div className="flex-1 flex flex-col h-screen overflow-hidden bg-gray-50">
-      {/* Patient Header */}
-      <div className="bg-white border-b px-6 py-4 flex items-center justify-between shadow-sm z-10">
-        <div className="flex items-center gap-4">
-          <button onClick={onBack} className="text-indigo-600 hover:text-indigo-800 font-medium transition-colors flex items-center gap-1 bg-indigo-50 px-3 py-1.5 rounded-lg mr-2">
-            ← Back
-          </button>
-          <div className="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600">
-            <User size={24} />
-          </div>
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">{patient?.name || 'Unknown Patient'}</h2>
-            <div className="text-sm text-gray-500 flex gap-4 mt-1">
-              <span>Age: {patient?.age}</span>
-              <span>Blood Group: {patient?.blood_group}</span>
-              <span className="text-indigo-600 font-medium">Time: {new Date(appointment.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden">
+      {/* Patient header */}
+      <div className="border-b border-line bg-card/70 px-5 py-4 backdrop-blur sm:px-8">
+        <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <button onClick={onBack} aria-label="Back to schedule" className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-card text-ink-soft transition hover:border-moss-mid hover:text-moss">
+              <ArrowLeft size={18} />
+            </button>
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-moss-soft font-display text-2xl font-semibold text-moss">
+              {patient?.name?.charAt(0)?.toUpperCase() || '?'}
+            </span>
+            <div>
+              <h2 className="text-2xl font-medium leading-tight">{patient?.name || 'Unknown patient'}</h2>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-soft">
+                <span>{patient?.age} yrs</span>
+                {patient?.blood_group && <span className="inline-flex items-center gap-1"><Droplet size={13} className="text-clay" /> {patient.blood_group}</span>}
+                <span className="inline-flex items-center gap-1 font-medium text-moss"><Clock size={13} /> {new Date(appointment.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </p>
             </div>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={handleCompleteAppointment}
-            disabled={isCompleting}
-            className="flex items-center gap-2 bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 px-4 py-2.5 rounded-lg shadow-sm font-medium transition-all"
-          >
-            {isCompleting ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />}
-            Complete
-          </button>
-          <button 
-            onClick={handleGenerateSummary}
-            disabled={isLoadingSummary}
-            className="flex items-center gap-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white px-5 py-2.5 rounded-lg shadow font-medium transition-all"
-          >
-            {isLoadingSummary ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
-            Generate Fast AI Summary
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={handleGenerateSummary} disabled={isLoadingSummary} className="cf-btn-ghost px-5 py-2.5 text-sm">
+              {isLoadingSummary ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} className="text-clay" />}
+              {fastSummary ? 'Refresh AI brief' : 'Generate AI brief'}
+            </button>
+            <button onClick={handleCompleteAppointment} disabled={isCompleting} className="cf-btn-primary px-5 py-2.5 text-sm">
+              {isCompleting ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+              Complete visit
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Split View */}
-      <div className="flex-1 flex overflow-hidden">
-        
-        {/* Left Pane: Medical Timeline */}
-        <div className="flex-1 border-r flex flex-col bg-white overflow-hidden">
-          <div className="border-b px-2 flex gap-1 bg-gray-50 pt-2">
-            <button 
-              onClick={() => setActiveTab('summary')}
-              className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${activeTab === 'summary' ? 'bg-white text-indigo-600 border-t border-x' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Fast Summary
-            </button>
-            <button 
-              onClick={() => setActiveTab('report')}
-              className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${activeTab === 'report' ? 'bg-white text-indigo-600 border-t border-x' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Active Intake Report
-            </button>
-            <button 
-              onClick={() => setActiveTab('past_reports')}
-              className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${activeTab === 'past_reports' ? 'bg-white text-indigo-600 border-t border-x' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Past Reports
-            </button>
-            <button 
-              onClick={() => setActiveTab('prescriptions')}
-              className={`px-4 py-2 font-medium text-sm rounded-t-lg transition-colors ${activeTab === 'prescriptions' ? 'bg-white text-indigo-600 border-t border-x' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              Prescriptions
-            </button>
+      {/* Split view */}
+      <div className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col gap-0 lg:flex-row">
+        {/* Left: patient record */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div role="tablist" className="flex gap-1 overflow-x-auto px-5 pt-4 sm:px-8">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={activeTab === id}
+                onClick={() => setActiveTab(id)}
+                className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  activeTab === id ? 'bg-moss text-paper' : 'text-ink-soft hover:bg-moss-soft hover:text-moss'
+                }`}
+              >
+                <Icon size={15} /> {label}
+              </button>
+            ))}
           </div>
-          <div className="flex-1 overflow-y-auto p-6">
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
             {activeTab === 'summary' && (
-              <div>
-                <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                  <Activity className="text-indigo-500" /> AI Clinical Brief
-                </h3>
-                {fastSummary ? (
-                  <div className="bg-indigo-50/50 p-6 rounded-xl border border-indigo-100 prose prose-sm prose-indigo max-w-none text-gray-800 break-words leading-relaxed overflow-hidden">
-                    <ReactMarkdown>{fastSummary}</ReactMarkdown>
-                  </div>
-                ) : (
-                  <div className="text-center py-12 text-gray-400">
-                    <Zap size={48} className="mx-auto mb-3 opacity-20" />
-                    <p>Click "Generate Fast AI Summary" to load</p>
-                  </div>
-                )}
-              </div>
-            )}
-            {activeTab === 'report' && (
-              <div className="h-full flex flex-col">
-                <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2 shrink-0">
-                  <FileText className="text-indigo-500" /> Intake Report
-                </h3>
-                {pastReports.length > 0 && pastReports[0].url ? (
-                  <iframe src={pastReports[0].url} className="w-full h-full min-h-[500px] border rounded-lg shadow-sm bg-gray-50" title="Latest Report" />
-                ) : (
-                  <div className="bg-gray-100 rounded-xl h-96 flex items-center justify-center text-gray-400 border-2 border-dashed border-gray-200">
-                    <p>No intake report available for this patient.</p>
-                  </div>
-                )}
-              </div>
-            )}
-            {activeTab === 'past_reports' && (
-              <div>
-                <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                  <FileText className="text-indigo-500" /> Patient History
-                </h3>
-                {pastReports.length === 0 ? (
-                  <p className="text-gray-500 text-center py-8">No past reports found for this patient.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {pastReports.map((report, idx) => (
-                      <div key={idx} className="border border-gray-200 rounded-lg p-4 bg-white shadow-sm">
-                        <div className="flex justify-between items-start mb-2">
-                          <h4 className="font-medium text-gray-800">Report from {new Date(report.created_at).toLocaleDateString()}</h4>
-                          {report.url && (
-                            <a href={report.url} target="_blank" rel="noreferrer" className="text-indigo-600 text-sm hover:underline">
-                              View PDF
-                            </a>
-                          )}
-                        </div>
-                        <div className="text-sm text-gray-600 bg-gray-50 p-3 rounded">
-                          <strong>Probable Diagnosis:</strong> {report.data?.final_analysis?.analysis?.probable_diagnosis?.condition || 'N/A'}
-                          <br />
-                          <strong>Confidence:</strong> {report.data?.final_analysis?.analysis?.probable_diagnosis?.confidence || 'N/A'}%
-                        </div>
+              <div className="animate-fade space-y-6">
+                {/* Pre-visit snapshot from the latest intake */}
+                <section className="cf-card relative overflow-hidden p-6">
+                  <div aria-hidden="true" className="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-moss-soft" />
+                  <p className="relative flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-moss"><Sparkles size={14} /> Pre-visit snapshot</p>
+                  {lead ? (
+                    <div className="relative mt-3">
+                      <h3 className="text-3xl font-medium">{lead.condition}</h3>
+                      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                        {urgencyTone[leadUrgency] && (
+                          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${urgencyTone[leadUrgency]}`}>{leadUrgency} urgency</span>
+                        )}
+                        {typeof lead.confidence === 'number' && <span className="text-ink-soft">{lead.confidence}% confidence</span>}
+                        <span className="text-ink-faint">· from intake on {new Date(latest.created_at).toLocaleDateString()}</span>
                       </div>
-                    ))}
-                  </div>
+                      {Array.isArray(lead.evidence) && lead.evidence.length > 0 && (
+                        <ul className="mt-4 space-y-1.5 text-[15px] text-ink-soft">
+                          {lead.evidence.slice(0, 3).map((e: string, i: number) => (
+                            <li key={i} className="flex gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-moss-mid" />{e}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="relative mt-2 text-ink-soft">This patient hasn’t completed an AI intake yet.</p>
+                  )}
+                </section>
+
+                <section>
+                  <h3 className="mb-3 flex items-center gap-2 text-2xl font-medium"><Activity size={20} className="text-clay" /> Clinical brief</h3>
+                  {fastSummary ? (
+                    <div className="cf-card cf-prose p-6">
+                      <ReactMarkdown>{fastSummary}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    <div className="cf-card flex flex-col items-center px-6 py-12 text-center">
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-clay-soft text-clay"><Zap size={24} /></span>
+                      <p className="mt-4 font-display text-xl">A 10-second read of this patient</p>
+                      <p className="mt-1 max-w-sm text-sm text-ink-soft">Summarises history, medicines and reports so you can start the visit informed.</p>
+                      <button onClick={handleGenerateSummary} disabled={isLoadingSummary} className="cf-btn-primary mt-6">
+                        {isLoadingSummary ? <Loader2 size={16} className="animate-spin" /> : <Zap size={16} />} Generate AI brief
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {activeTab === 'report' && (
+              <div className="flex h-full min-h-[520px] animate-fade flex-col">
+                {pastReports.length > 0 && pastReports[0].url ? (
+                  <iframe src={pastReports[0].url} className="h-full min-h-[520px] w-full rounded-3xl border border-line bg-card shadow-soft" title="Latest Report" />
+                ) : (
+                  <div className="cf-card flex h-80 items-center justify-center border-dashed text-ink-soft">No intake report available for this patient.</div>
                 )}
               </div>
             )}
+
+            {activeTab === 'past_reports' && (
+              <div className="animate-fade">
+                {pastReports.length === 0 ? (
+                  <div className="cf-card p-12 text-center text-ink-soft">No past reports found for this patient.</div>
+                ) : (
+                  <ol className="relative ml-3 space-y-5 border-l-2 border-line pl-8">
+                    {pastReports.map((report, idx) => {
+                      const d = report.data?.final_analysis?.analysis?.probable_diagnosis;
+                      return (
+                        <li key={idx} className="relative">
+                          <span className="absolute -left-[2.55rem] top-5 h-4 w-4 rounded-full border-4 border-paper bg-moss-mid" />
+                          <div className="cf-card p-5">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="text-xs font-semibold uppercase tracking-wider text-ink-faint">{new Date(report.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                                <h4 className="mt-1 text-xl font-medium">{d?.condition || 'N/A'}</h4>
+                                <p className="mt-0.5 text-sm text-ink-soft">{d?.confidence != null ? `${d.confidence}% confidence` : 'Confidence not recorded'}</p>
+                              </div>
+                              {report.url && (
+                                <a href={report.url} target="_blank" rel="noreferrer" className="cf-btn-ghost px-3.5 py-1.5 text-sm">PDF <ExternalLink size={14} /></a>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </div>
+            )}
+
             {activeTab === 'prescriptions' && (
-              <div>
-                <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                  <Pill className="text-indigo-500" /> Prescriptions & Medicines
-                </h3>
-                
-                <div className="bg-indigo-50 p-4 rounded-lg mb-6 border border-indigo-100">
-                  <h4 className="font-semibold text-indigo-900 mb-3 text-sm uppercase tracking-wide">Assign New Medicine</h4>
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <input 
-                      type="text" 
-                      placeholder="Medicine Name (e.g. Amoxicillin 500mg)" 
+              <div className="animate-fade space-y-8">
+                <section className="cf-card p-6">
+                  <h3 className="text-xl font-medium">Prescribe a medicine</h3>
+                  <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                    <input
+                      type="text"
+                      placeholder="e.g. Amoxicillin 500mg"
+                      aria-label="Medicine name"
                       value={newMedicineName}
                       onChange={(e) => setNewMedicineName(e.target.value)}
-                      className="flex-1 p-2 border border-indigo-200 rounded focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                      onKeyDown={(e) => e.key === 'Enter' && handleAssignMedicine()}
+                      className="cf-input flex-1"
                     />
-                    <select 
-                      value={newMedicineFrequency}
-                      onChange={(e) => setNewMedicineFrequency(e.target.value)}
-                      className="p-2 border border-indigo-200 rounded focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white text-gray-700"
-                    >
+                    <select value={newMedicineFrequency} onChange={(e) => setNewMedicineFrequency(e.target.value)} aria-label="Frequency" className="cf-input sm:w-52">
                       <option value="Once a day">Once a day</option>
                       <option value="Twice a day">Twice a day</option>
                       <option value="Morning and night">Morning and night</option>
                       <option value="Every 8 hours">Every 8 hours</option>
                       <option value="As needed">As needed</option>
                     </select>
-                    <button 
-                      onClick={handleAssignMedicine}
-                      disabled={!newMedicineName.trim() || isAssigning}
-                      className="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700 transition-colors disabled:opacity-50 flex items-center gap-2 justify-center"
-                    >
-                      {isAssigning ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                      Assign
+                    <button onClick={handleAssignMedicine} disabled={!newMedicineName.trim() || isAssigning} className="cf-btn-primary">
+                      {isAssigning ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Assign
                     </button>
                   </div>
-                </div>
+                </section>
 
-                <div className="space-y-3">
-                  <h4 className="font-medium text-gray-700 mb-2">Previous Medicines</h4>
+                <section>
+                  <h3 className="mb-3 text-2xl font-medium">Medicine history</h3>
                   {prescriptions.length === 0 ? (
-                    <p className="text-gray-500 text-sm">No medicines assigned yet.</p>
+                    <div className="cf-card p-10 text-center text-ink-soft">No medicines assigned yet.</div>
                   ) : (
-                    prescriptions.map((p, i) => (
-                      <div key={i} className="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-lg shadow-sm">
-                        <div>
-                          <div className="font-medium text-gray-800 flex items-center gap-2">
-                            <Pill size={16} className="text-gray-400" />
-                            {p.medicine_name}
+                    <ul className="grid gap-3 sm:grid-cols-2">
+                      {prescriptions.map((p, i) => (
+                        <li key={i} className="cf-card flex items-center gap-4 p-4">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-clay-soft text-clay"><Pill size={20} /></span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-semibold">{p.medicine_name}</p>
+                            <p className="text-sm text-ink-soft">{p.frequency}</p>
                           </div>
-                          <div className="text-sm text-gray-500 mt-1">Frequency: {p.frequency}</div>
-                        </div>
-                        <div className="text-sm text-gray-400">
-                          {new Date(p.date_given).toLocaleDateString()}
-                        </div>
-                      </div>
-                    ))
+                          <span className="text-xs text-ink-faint">{new Date(p.date_given).toLocaleDateString()}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                </div>
+                </section>
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Pane: AI Assistant Widget */}
-        <div className="w-1/3 bg-gray-50 flex flex-col border-l border-gray-200">
-          <div className="bg-white border-b px-4 py-3 flex items-center gap-2">
-            <MessageSquare size={18} className="text-indigo-600" />
-            <h3 className="font-semibold text-gray-800">AI Assistant</h3>
+        {/* Right: AI assistant */}
+        <aside className="flex min-h-[420px] w-full flex-col border-t border-line bg-card/60 lg:min-h-0 lg:w-[380px] lg:border-l lg:border-t-0">
+          <div className="flex items-center gap-2.5 border-b border-line px-5 py-4">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-moss text-paper"><MessageSquare size={15} /></span>
+            <div>
+              <h3 className="font-display text-lg font-medium leading-tight">Ask about {patient?.name?.split(' ')[0] || 'this patient'}</h3>
+              <p className="text-xs text-ink-faint">Answers come from their records</p>
+            </div>
           </div>
-          
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+
+          <div className="flex-1 space-y-4 overflow-y-auto p-5">
             {chatMessages.length === 0 && (
-              <div className="text-center text-sm text-gray-500 mt-10">
-                Ask questions about the patient's history. e.g. "Has their blood pressure increased?"
-              </div>
+              <p className="mt-6 text-center text-sm leading-relaxed text-ink-soft">
+                Try “Has their blood pressure increased?” or tap a suggestion below.
+              </p>
             )}
             {chatMessages.map((msg, i) => (
               <div key={i} className={`flex ${msg.sender === 'doctor' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[85%] rounded-2xl px-4 py-2 ${msg.sender === 'doctor' ? 'bg-indigo-600 text-white rounded-br-none' : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'}`}>
-                  {msg.sender === 'doctor' ? (
-                    msg.text
-                  ) : (
-                    <div className="prose prose-sm prose-indigo max-w-none leading-relaxed">
-                      <ReactMarkdown>{msg.text}</ReactMarkdown>
-                    </div>
-                  )}
+                <div className={`max-w-[88%] rounded-3xl px-4 py-2.5 text-[15px] ${msg.sender === 'doctor' ? 'rounded-br-md bg-moss text-paper' : 'rounded-bl-md border border-line bg-card shadow-soft'}`}>
+                  {msg.sender === 'doctor' ? msg.text : <div className="cf-prose"><ReactMarkdown>{msg.text}</ReactMarkdown></div>}
                 </div>
               </div>
             ))}
             {isAsking && (
-              <div className="flex justify-start">
-                <div className="bg-white border text-gray-500 rounded-2xl rounded-bl-none px-4 py-2 shadow-sm flex items-center gap-2">
-                  <Loader2 size={14} className="animate-spin" /> Thinking...
-                </div>
+              <div className="flex items-center gap-1.5 pl-2" aria-label="Thinking">
+                {[0, 1, 2].map((d) => <span key={d} className="h-2 w-2 rounded-full bg-moss-mid animate-breathe" style={{ animationDelay: `${d * 0.25}s` }} />)}
               </div>
             )}
           </div>
-          
-          <div className="bg-white p-3 border-t flex flex-col gap-2">
-            <div className="flex flex-col gap-2 overflow-y-auto max-h-32 mb-1 scrollbar-hide">
+
+          <div className="border-t border-line p-4">
+            <div className="mb-3 flex flex-wrap gap-2">
               {presetQuestions.map((q, idx) => (
-                <button 
+                <button
                   key={idx}
-                  onClick={() => { 
-                    setQuery(q);
-                    setPresetQuestions(prev => {
-                      const available = QUESTION_POOL.filter(p => !prev.includes(p));
+                  disabled={isAsking}
+                  onClick={() => {
+                    handleAskQuestion(q);
+                    setPresetQuestions((prev) => {
+                      const available = QUESTION_POOL.filter((p) => !prev.includes(p));
                       if (available.length === 0) return prev;
                       const nextQ = available[Math.floor(Math.random() * available.length)];
-                      return prev.map((item, i) => i === idx ? nextQ : item);
+                      return prev.map((item, i) => (i === idx ? nextQ : item));
                     });
-                    setTimeout(() => document.getElementById('ai-send-btn')?.click(), 50); 
-                  }} 
-                  className="text-left text-xs bg-indigo-50 text-indigo-700 px-3 py-2 rounded hover:bg-indigo-100 transition-colors border border-indigo-100 shadow-sm"
+                  }}
+                  className="cf-chip text-left text-xs disabled:opacity-50"
                 >
                   {q}
                 </button>
               ))}
             </div>
-            <div className="relative flex items-center">
-              <input 
-                type="text" 
+            <div className="flex items-center gap-2 rounded-full border border-line bg-card py-1.5 pl-5 pr-1.5 transition focus-within:border-moss-mid focus-within:ring-4 focus-within:ring-moss/10">
+              <input
+                type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleAskQuestion()}
-                placeholder="Ask about patient..."
-                className="w-full bg-gray-100 rounded-full py-2 pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                onKeyDown={(e) => e.key === 'Enter' && handleAskQuestion()}
+                placeholder="Ask about this patient…"
+                aria-label="Ask about this patient"
+                className="min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-ink-faint focus:outline-none"
               />
-              <button 
-                id="ai-send-btn"
-                onClick={handleAskQuestion}
-                className="absolute right-2 text-indigo-600 hover:text-indigo-800 p-1"
-              >
-                <Send size={18} />
+              <button onClick={() => handleAskQuestion()} disabled={!query.trim() || isAsking} aria-label="Send" className="flex h-9 w-9 items-center justify-center rounded-full bg-moss text-paper transition hover:bg-moss-dark disabled:opacity-35">
+                <ArrowUp size={18} />
               </button>
             </div>
           </div>
-        </div>
-
+        </aside>
       </div>
     </div>
   );
